@@ -11,6 +11,10 @@
  * Ratings are keyed by (song_id, voter_token). The voter token is a random
  * per-browser cookie, so re-rating from the same browser REPLACES the old
  * vote instead of double-counting. No accounts, no comments, numbers only.
+ *
+ * Play counts live alongside ratings (Postgres `plays` table, or
+ * data/plays.json in the fallback) as a simple per-song counter. They
+ * start at zero and only ever count plays on this page.
  */
 
 const express = require('express');
@@ -63,6 +67,29 @@ async function pgInit() {
       PRIMARY KEY (song_id, voter_token)
     );
   `);
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS plays (
+      song_id TEXT PRIMARY KEY,
+      plays   INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+}
+
+async function pgIncrementPlay(songId) {
+  const r = await pgPool.query(
+    `INSERT INTO plays (song_id, plays) VALUES ($1, 1)
+     ON CONFLICT (song_id) DO UPDATE SET plays = plays.plays + 1
+     RETURNING plays`,
+    [songId]
+  );
+  return Number(r.rows[0].plays);
+}
+
+async function pgGetPlays() {
+  const r = await pgPool.query('SELECT song_id, plays FROM plays');
+  const map = {};
+  for (const row of r.rows) map[row.song_id] = Number(row.plays);
+  return map;
 }
 
 async function pgSetRating(songId, voterToken, stars) {
@@ -130,8 +157,42 @@ async function jsonGetAll(voterToken) {
   return { aggRows, myRows };
 }
 
+/* ---- JSON file fallback: play counts ---- */
+const PLAYS_FILE = path.join(__dirname, 'data', 'plays.json');
+
+function jsonLoadPlays() {
+  try {
+    return JSON.parse(fs.readFileSync(PLAYS_FILE, 'utf8'));
+  } catch {
+    return {}; // { songId: playCount }
+  }
+}
+
+function jsonSavePlays(store) {
+  fs.mkdirSync(path.dirname(PLAYS_FILE), { recursive: true });
+  const tmp = PLAYS_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
+  fs.renameSync(tmp, PLAYS_FILE);
+}
+
+async function jsonIncrementPlay(songId) {
+  const store = jsonLoadPlays();
+  store[songId] = (Number(store[songId]) || 0) + 1;
+  jsonSavePlays(store);
+  return store[songId];
+}
+
+async function jsonGetPlays() {
+  const store = jsonLoadPlays();
+  const map = {};
+  for (const [songId, n] of Object.entries(store)) map[songId] = Number(n) || 0;
+  return map;
+}
+
 const setRating = usePg ? pgSetRating : jsonSetRating;
 const getAll = usePg ? pgGetAll : jsonGetAll;
+const incrementPlay = usePg ? pgIncrementPlay : jsonIncrementPlay;
+const getPlays = usePg ? pgGetPlays : jsonGetPlays;
 
 /* ---------------- helpers ---------------- */
 
@@ -158,7 +219,7 @@ function getOrSetVoter(req, res) {
   return token;
 }
 
-function summarize(aggRows, myRows) {
+function summarize(aggRows, myRows, playMap) {
   const agg = {};
   for (const r of aggRows) {
     agg[r.song_id] = {
@@ -168,6 +229,7 @@ function summarize(aggRows, myRows) {
   }
   const mine = {};
   for (const r of myRows) mine[r.song_id] = Number(r.stars);
+  const plays = playMap || {};
 
   const songs = SONGS.map((s) => ({
     id: s.id,
@@ -175,6 +237,7 @@ function summarize(aggRows, myRows) {
     votes: agg[s.id] ? agg[s.id].votes : 0,
     average: agg[s.id] ? agg[s.id].average : 0,
     myRating: mine[s.id] || 0,
+    plays: plays[s.id] || 0,
   }));
   const hottest = [...songs]
     .filter((s) => s.votes > 0)
@@ -192,10 +255,25 @@ app.get('/api/ratings', async (req, res) => {
   try {
     const voter = getOrSetVoter(req, res);
     const { aggRows, myRows } = await getAll(voter);
-    res.json(summarize(aggRows, myRows));
+    const playMap = await getPlays();
+    res.json(summarize(aggRows, myRows, playMap));
   } catch (err) {
     console.error('GET /api/ratings failed:', err);
     res.status(500).json({ error: 'Could not load ratings.' });
+  }
+});
+
+app.post('/api/play', async (req, res) => {
+  try {
+    const { song } = req.body || {};
+    if (!SONG_IDS.has(song)) {
+      return res.status(400).json({ error: 'Unknown song.' });
+    }
+    const plays = await incrementPlay(song);
+    res.json({ song, plays });
+  } catch (err) {
+    console.error('POST /api/play failed:', err);
+    res.status(500).json({ error: 'Could not count that play.' });
   }
 });
 
@@ -212,7 +290,8 @@ app.post('/api/rate', async (req, res) => {
     const voter = getOrSetVoter(req, res);
     await setRating(songId, voter, n);
     const { aggRows, myRows } = await getAll(voter);
-    res.json(summarize(aggRows, myRows));
+    const playMap = await getPlays();
+    res.json(summarize(aggRows, myRows, playMap));
   } catch (err) {
     console.error('POST /api/rate failed:', err);
     res.status(500).json({ error: 'Could not save your rating.' });
