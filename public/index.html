@@ -173,6 +173,9 @@
   <a class="share-btn" href="sms:?&body=Check%20out%20new%20music%20from%20a%20friend%20of%20mine%20%E2%80%94%20great%20music!%20'It's%20a%20Beautiful%20Day'%20by%20Tony%20K.%20Listen%20free%20here%3A%20https%3A%2F%2Fccnmusic.com">📲 SHARE THIS ALBUM WITH A FRIEND</a>
   <a class="join-btn" href="https://2da294f4.sibforms.com/serve/MUIFADbRrKQ7dBCydTIOFxPG3LFFnvT9rwPyl3ULFijVq0BRynMR8M5RqxEYnDbebb-UyjoXoSuNjHB3_zn0uE8btDqdCyUocstwq8yQmN-nC7a35vzN9KCHFhbmn1YKxIzEP2NmtZdA-lvwrZeAwDXp324QOx-ZcaR1-BSnnJpy3-3jactgweAI73c0SG_Vnw4KKY51uf0S_vRS" target="_blank" rel="noopener">JOIN CCN MUSIC MAILING LIST</a>
 
+  <!-- CCN commercial: plays once in the background on each page launch. No controls, no buttons. -->
+  <audio id="ccn-commercial" src="/audio/ccn-commercial.mp3" preload="auto" style="display:none"></audio>
+
   <footer>
     <p class="credit">Produced and Arranged by Tony K</p>
     <p>Producer Tony K owns the rights to all songs published.</p>
@@ -181,6 +184,40 @@
 </div>
 
 <script>
+  // CCN commercial — background only, no buttons or controls anywhere.
+  // Plays ONE time each time this page launches (23 seconds, never loops).
+  // Phones/browsers often block sound until the visitor first touches the
+  // page; if that happens, it starts on that first touch instead — still
+  // in the background, still only once. If the visitor taps LISTEN on a
+  // song, the commercial stops so the song plays clean.
+  (function(){
+    var commercial = document.getElementById('ccn-commercial');
+    if (!commercial) return;
+    commercial.loop = false;
+    var started = false;
+    function tryPlay(){
+      if (started) return;
+      var p = commercial.play();
+      if (p && p.then){
+        p.then(function(){ started = true; removeUnlock(); }).catch(function(){ /* blocked: wait for first touch */ });
+      } else { started = true; removeUnlock(); }
+    }
+    function unlock(){ tryPlay(); }
+    function removeUnlock(){
+      ['pointerdown','touchstart','click','keydown'].forEach(function(ev){
+        document.removeEventListener(ev, unlock, true);
+      });
+    }
+    ['pointerdown','touchstart','click','keydown'].forEach(function(ev){
+      document.addEventListener(ev, unlock, true);
+    });
+    window.stopCommercial = function(){
+      if (!commercial.paused){ commercial.pause(); }
+      started = true; removeUnlock();
+    };
+    tryPlay();
+  })();
+
   // Fallback BUY destination (Bandzoogle album page) — used only by the
   // songs that have no Stripe Payment Link of their own.
   var FALLBACK_BUY_URL = 'https://ccninspirationalmusicgroup.bandzoogle.com/album/4206566/it-s-a-beautiful-day';
@@ -363,6 +400,7 @@
       }
     });
     audio.addEventListener('play', function(){
+      if (window.stopCommercial) window.stopCommercial();
       btn.textContent = '⏸ PAUSE';
       // The song actually started: count it, once per song per page load.
       if (!countedPlays[id]){
