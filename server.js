@@ -36,8 +36,6 @@ const SONGS = [
   { id: 'the-weekend',           title: 'The Weekend' },
   { id: 'hold-on',               title: 'Hold On' },
   { id: 'its-gonna-get-better',  title: "It's Gonna Get Better" },
-  { id: 'lets-love-again',       title: "Let's Love Again" },
-  { id: 'step-the-night-away',   title: 'Step the Night Away' },
 ];
 const SONG_IDS = new Set(SONGS.map((s) => s.id));
 
