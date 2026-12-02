@@ -116,6 +116,8 @@
   .star:active{transform:scale(.96);}
   .rating-line{font-size:18px; color:var(--muted); margin:10px 0 0; min-height:24px;}
   .rating-line strong{color:var(--gold-bright);}
+  .plays-line{font-size:18px; color:var(--muted); margin:6px 0 0; min-height:24px;}
+  .plays-line strong{color:var(--gold-bright);}
   footer{
     text-align:center; color:var(--muted); font-size:18px; line-height:1.6;
     margin-top:34px; border-top:1px solid #333; padding-top:20px;
@@ -158,6 +160,10 @@
   <p class="board-note">Ranked by your star ratings — most loved on top.</p>
   <div class="board" id="board"><p class="board-empty">Loading ratings…</p></div>
 
+  <h2>🎧 Most Played</h2>
+  <p class="board-note">The songs people listen to most — right here on this page.</p>
+  <div class="board" id="plays-board"><p class="board-empty">Loading plays…</p></div>
+
   <h2>The Songs</h2>
   <p class="board-note">Tap LISTEN and the song plays right here — then tap the stars to rate it.</p>
 
@@ -188,7 +194,16 @@
 
   var songsEl = document.getElementById('songs');
   var boardEl = document.getElementById('board');
+  var playsBoardEl = document.getElementById('plays-board');
   var errEl = document.getElementById('err');
+
+  // Play counting state (page-level, so it survives card re-renders):
+  // playCounts mirrors the server counts; countedPlays makes sure each
+  // song is counted at most ONCE per page load, however often it is
+  // paused and resumed.
+  var playCounts = {};
+  var countedPlays = {};
+  var lastSongs = [];
 
   function showErr(msg){
     errEl.textContent = msg;
@@ -212,7 +227,52 @@
       song.votes + (song.votes === 1 ? ' rating' : ' ratings');
   }
 
+  function playsText(n){
+    return '🎧 Played <strong>' + n + '</strong>' + (n === 1 ? ' time' : ' times');
+  }
+
+  function renderMostPlayed(){
+    var played = lastSongs
+      .map(function(s, i){ return { title: s.title, plays: playCounts[s.id] || 0, order: i }; })
+      .filter(function(s){ return s.plays >= 1; })
+      .sort(function(a, b){ return b.plays - a.plays || a.order - b.order; })
+      .slice(0, 5);
+    if (!played.length){
+      playsBoardEl.innerHTML = '<p class="board-empty">No plays counted yet — be the first to listen.</p>';
+      return;
+    }
+    playsBoardEl.innerHTML = played.map(function(s, i){
+      return '<div class="board-row"><span><span class="rank">' + (i + 1) + '.</span>' +
+        s.title + '</span><span class="score">' + s.plays +
+        (s.plays === 1 ? ' play' : ' plays') + '</span></div>';
+    }).join('');
+  }
+
+  function countPlay(id){
+    // Fire-and-forget: counting must never block or delay the music.
+    fetch('/api/play', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ song: id })
+    })
+    .then(function(r){
+      if (!r.ok) throw new Error('count failed');
+      return r.json();
+    })
+    .then(function(d){
+      if (typeof d.plays === 'number') playCounts[id] = d.plays;
+      var el = document.getElementById('plays-' + id);
+      if (el) el.innerHTML = playsText(playCounts[id] || 0);
+      renderMostPlayed();
+    })
+    .catch(function(){ /* keep showing the last known count */ });
+  }
+
   function render(data){
+    // Play counts ride along with the ratings data.
+    lastSongs = data.songs;
+    data.songs.forEach(function(s){ playCounts[s.id] = s.plays || 0; });
+    renderMostPlayed();
     // Hottest Songs board
     if (!data.hottest.length){
       boardEl.innerHTML = '<p class="board-empty">No ratings yet — be the first to rate a song below!</p>';
@@ -244,6 +304,7 @@
         '<p class="rate-label">Rate this song:</p>' +
         starRow(s) +
         '<p class="rating-line" id="line-' + s.id + '">' + ratingLine(s) + '</p>' +
+        '<p class="plays-line" id="plays-' + s.id + '">' + playsText(s.plays || 0) + '</p>' +
       '</div>';
     }).join('');
 
@@ -289,7 +350,14 @@
         audio.pause();
       }
     });
-    audio.addEventListener('play', function(){ btn.textContent = '⏸ PAUSE'; });
+    audio.addEventListener('play', function(){
+      btn.textContent = '⏸ PAUSE';
+      // The song actually started: count it, once per song per page load.
+      if (!countedPlays[id]){
+        countedPlays[id] = true;
+        countPlay(id);
+      }
+    });
     audio.addEventListener('pause', function(){
       if (!audio.ended) btn.textContent = '▶ LISTEN';
     });
