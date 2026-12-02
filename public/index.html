@@ -150,7 +150,7 @@
     <span class="badge b-pandora">Pandora</span>
   </div>
 
-  <a class="buy-album" href="https://ccninspirationalmusicgroup.bandzoogle.com/album/4206566/it-s-a-beautiful-day" target="_blank" rel="noopener">BUY THE ALBUM — $9.99</a>
+  <a class="buy-album" href="https://buy.stripe.com/7sY8wP8eWfcK6MX1Nf0Ba07" target="_blank" rel="noopener">BUY THE ALBUM — $9.99</a>
   <p class="support">Every download will support the Christian Comedy Network to continue to bring clean comedy to the community.</p>
 
   <a class="share-btn" href="sms:?&body=Check%20out%20new%20music%20from%20a%20friend%20of%20mine%20%E2%80%94%20great%20music!%20'It's%20a%20Beautiful%20Day'%20by%20Tony%20K.%20Listen%20free%20here%3A%20https%3A%2F%2Fccnmusic.com">📲 SHARE THIS ALBUM WITH A FRIEND</a>
@@ -181,16 +181,28 @@
 </div>
 
 <script>
-  var ALBUM_URL = 'https://ccninspirationalmusicgroup.bandzoogle.com/album/4206566/it-s-a-beautiful-day';
+  // Fallback BUY destination (Bandzoogle album page) — used only by the
+  // songs that have no Stripe Payment Link of their own.
+  var FALLBACK_BUY_URL = 'https://ccninspirationalmusicgroup.bandzoogle.com/album/4206566/it-s-a-beautiful-day';
+  // Per-song Stripe Payment Links ($0.99 each), keyed by song id.
+  var BUY_LINKS = {
+    'joy-in-the-morning': 'https://buy.stripe.com/4gM9AT9j08Omfjt3Vn0Ba08',
+    'im-a-winner': 'https://buy.stripe.com/9B6cN5cvce8G7R1fE50Ba09',
+    'get-up': 'https://buy.stripe.com/14AbJ11QyfcKc7h8bD0Ba0a',
+    'where-were-you': 'https://buy.stripe.com/8x2bJ1br8d4C5IT2Rj0Ba0b',
+    'take-the-limits-off': 'https://buy.stripe.com/6oU9AT7aS3u2b3d77z0Ba0c',
+    'its-a-beautiful-day': 'https://buy.stripe.com/14A4gz3YG3u27R19fH0Ba0d',
+    'church-hurt': 'https://buy.stripe.com/5kQ3cvfHo8OmgnxfE50Ba0e',
+    'the-weekend': 'https://buy.stripe.com/8x24gzdzg2pY7R1fE50Ba0f',
+    'hold-on': 'https://buy.stripe.com/8x23cvbr89Sqefp63v0Ba0g',
+    'its-gonna-get-better': 'https://buy.stripe.com/fZucN5dzge8G3AL9fH0Ba0h'
+  };
+  function buyUrl(id){ return BUY_LINKS[id] || FALLBACK_BUY_URL; }
   var TRACKS = [
     'Joy In the Morning', "I'm a Winner", 'Get Up', 'Where Were You',
     'Take the Limits Off', "It's a Beautiful Day", 'Church Hurt',
-    'The Weekend', 'Hold On', "It's Gonna Get Better",
-    "Let's Love Again", 'Step the Night Away'
+    'The Weekend', 'Hold On', "It's Gonna Get Better"
   ];
-  // No audio file exists anywhere for these two songs, so they get
-  // no LISTEN button (stars and BUY stay).
-  var NO_LISTEN = { 'lets-love-again': true, 'step-the-night-away': true };
 
   var songsEl = document.getElementById('songs');
   var boardEl = document.getElementById('board');
@@ -287,13 +299,13 @@
     var byId = {};
     data.songs.forEach(function(s){ byId[s.id] = s; });
     songsEl.innerHTML = data.songs.map(function(s, i){
-      var hasListen = !NO_LISTEN[s.id];
+      var hasListen = true;
       return '<div class="song">' +
         '<h3><span class="num">' + (i + 1) + '.</span>' + s.title + '</h3>' +
         (hasListen ? '<p class="listen-note">Tap LISTEN to hear a free sample right here before you buy.</p>' : '') +
         '<div class="btn-row">' +
           (hasListen ? '<button type="button" class="btn btn-listen listen-btn" data-song="' + s.id + '">▶ LISTEN</button>' : '') +
-          '<a class="btn btn-buy" href="' + ALBUM_URL + '" target="_blank" rel="noopener">BUY — $0.99</a>' +
+          '<a class="btn btn-buy" href="' + buyUrl(s.id) + '" target="_blank" rel="noopener">BUY — $0.99</a>' +
         '</div>' +
         (hasListen ?
           '<div class="player-strip" id="strip-' + s.id + '">' +
