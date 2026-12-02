@@ -26,10 +26,27 @@
   }
   .artist{font-size:24px; margin:2px 0 10px;}
   .release{color:var(--muted); font-size:19px; margin:4px 0 18px;}
+  .cover-wrap{position:relative; max-width:520px; margin:0 auto 18px;}
   .cover{
-    display:block; width:100%; max-width:520px; margin:0 auto 18px;
+    display:block; width:100%; max-width:520px; margin:0 auto;
     border:3px solid var(--gold); border-radius:10px;
   }
+  .cover-badges{
+    position:absolute; left:8px; right:8px; bottom:10px;
+    display:flex; flex-wrap:wrap; justify-content:center; gap:5px;
+    background:rgba(0,0,0,.55); border-radius:8px; padding:6px 8px;
+  }
+  .badge{
+    background:#fff; border-radius:20px; padding:3px 9px;
+    font-family:Arial,Helvetica,sans-serif; font-size:12px; font-weight:bold;
+    line-height:1.3; white-space:nowrap;
+  }
+  .b-apple{color:#fa243c;}
+  .b-spotify{color:#1db954;}
+  .b-iheart{color:#c6002b;}
+  .b-amazon{color:#146eb4;}
+  .b-youtube{color:#ff0000;}
+  .b-pandora{color:#224099;}
   .buy-album{
     display:block; text-align:center; background:var(--gold); color:#111;
     font-size:24px; font-weight:bold; text-decoration:none;
@@ -44,7 +61,7 @@
     margin:30px 0 6px;
   }
   .board-note{text-align:center; color:var(--muted); font-size:18px; margin:0 0 14px;}
-  .listen-player{max-width:560px; margin:0 auto; text-align:center;}
+  .track-player{margin:0 0 14px; text-align:center;}
   button.btn{font-family:inherit; border:none; cursor:pointer;}
   .share-btn{
     display:block; text-align:center; background:#e02020; color:#fff;
@@ -113,7 +130,17 @@
     <p class="release">New album — releasing <strong>December 8, 2026</strong> on all major platforms</p>
   </header>
 
-  <img class="cover" src="https://img.mailinblue.com/7702872/images/content_library/original/6b0f4de24fdc37f1ca7cebe4.png" alt="It's a Beautiful Day — album cover">
+  <div class="cover-wrap">
+    <img class="cover" src="https://img.mailinblue.com/7702872/images/content_library/original/6b0f4de24fdc37f1ca7cebe4.png" alt="It's a Beautiful Day — album cover">
+    <div class="cover-badges" aria-label="Also available on">
+      <span class="badge b-apple">Apple Music</span>
+      <span class="badge b-spotify">Spotify</span>
+      <span class="badge b-iheart">iHeart</span>
+      <span class="badge b-amazon">Amazon Music</span>
+      <span class="badge b-youtube">YouTube Music</span>
+      <span class="badge b-pandora">Pandora</span>
+    </div>
+  </div>
 
   <a class="buy-album" href="https://ccninspirationalmusicgroup.bandzoogle.com/album/4206566/it-s-a-beautiful-day" target="_blank" rel="noopener">BUY THE ALBUM — $9.99</a>
   <p class="support">Every download will support the Christian Comedy Network to continue to bring clean comedy to the community.</p>
@@ -121,16 +148,12 @@
   <a class="share-btn" href="sms:?&body=Check%20out%20new%20music%20from%20a%20friend%20of%20mine%20%E2%80%94%20great%20music!%20'It's%20a%20Beautiful%20Day'%20by%20Tony%20K.%20Listen%20free%20here%3A%20https%3A%2F%2Fccnmusic.com">📲 SHARE THIS ALBUM WITH A FRIEND</a>
   <a class="join-btn" href="https://2da294f4.sibforms.com/serve/MUIFADbRrKQ7dBCydTIOFxPG3LFFnvT9rwPyl3ULFijVq0BRynMR8M5RqxEYnDbebb-UyjoXoSuNjHB3_zn0uE8btDqdCyUocstwq8yQmN-nC7a35vzN9KCHFhbmn1YKxIzEP2NmtZdA-lvwrZeAwDXp324QOx-ZcaR1-BSnnJpy3-3jactgweAI73c0SG_Vnw4KKY51uf0S_vRS" target="_blank" rel="noopener">JOIN CCN MUSIC MAILING LIST</a>
 
-  <h2>▶ LISTEN — Hear the songs right here</h2>
-  <p class="board-note">Tap play and hear a free sample of every song — you won't leave this page.</p>
-  <div class="listen-player" id="listen-player"><a class="zoogle-track-widget" data-width="100%" data-height="510" data-style="border: 1px solid #9E9E9E; max-width: 510px;" href="https://bandzoogle.com/albums/1367665/3606235617/4206566.html">Embed for It's a Beautiful Day</a><script src="https://bandzoogle.com/albums/1367665/3606235617/4206566.js"></script></div>
-
   <h2>⭐ Your Hottest Songs</h2>
   <p class="board-note">Ranked by your star ratings — most loved on top.</p>
   <div class="board" id="board"><p class="board-empty">Loading ratings…</p></div>
 
   <h2>The Songs</h2>
-  <p class="board-note">Tap a song's LISTEN button to hear a free sample in the player above.<br>Then tap the stars to rate the songs you love.</p>
+  <p class="board-note">Tap LISTEN and the song plays right here — then tap the stars to rate it.</p>
 
   <div class="err" id="err"></div>
   <div id="songs"></div>
@@ -156,6 +179,21 @@
   // These two songs are not on Bandzoogle, so no sample exists for them:
   // they get no LISTEN button (stars and BUY stay).
   var NO_LISTEN = { 'lets-love-again': true, 'step-the-night-away': true };
+
+  // Official Bandzoogle single-track embeds, one per song. Each widget is
+  // loaded lazily the first time that song's LISTEN button is tapped.
+  var TRACK_WIDGETS = {
+    'joy-in-the-morning':   { label: 'Embed for Joy In the Morning',   href: 'https://bandzoogle.com/tracks/1367665/2150492292/5097371.html', js: 'https://bandzoogle.com/tracks/1367665/2150492292/5097371.js' },
+    'im-a-winner':          { label: "Embed for I'm a Winner",         href: 'https://bandzoogle.com/tracks/1367665/97897035/5097373.html',   js: 'https://bandzoogle.com/tracks/1367665/97897035/5097373.js' },
+    'get-up':               { label: 'Embed for Get Up',               href: 'https://bandzoogle.com/tracks/1367665/4293409052/5097374.html', js: 'https://bandzoogle.com/tracks/1367665/4293409052/5097374.js' },
+    'where-were-you':       { label: 'Embed for Where Were You',       href: 'https://bandzoogle.com/tracks/1367665/908014132/5098240.html',  js: 'https://bandzoogle.com/tracks/1367665/908014132/5098240.js' },
+    'take-the-limits-off':  { label: 'Embed for Take the Limits Off',  href: 'https://bandzoogle.com/tracks/1367665/1353493339/5097375.html', js: 'https://bandzoogle.com/tracks/1367665/1353493339/5097375.js' },
+    'its-a-beautiful-day':  { label: "Embed for It's a Beautiful Day", href: 'https://bandzoogle.com/tracks/1367665/2047876051/5097376.html', js: 'https://bandzoogle.com/tracks/1367665/2047876051/5097376.js' },
+    'church-hurt':          { label: 'Embed for Church Hurt',          href: 'https://bandzoogle.com/tracks/1367665/3579087252/5097377.html', js: 'https://bandzoogle.com/tracks/1367665/3579087252/5097377.js' },
+    'the-weekend':          { label: 'Embed for The Weekend',          href: 'https://bandzoogle.com/tracks/1367665/4200491387/5097379.html', js: 'https://bandzoogle.com/tracks/1367665/4200491387/5097379.js' },
+    'hold-on':              { label: 'Embed for Hold On',              href: 'https://bandzoogle.com/tracks/1367665/4158922603/5097380.html', js: 'https://bandzoogle.com/tracks/1367665/4158922603/5097380.js' },
+    'its-gonna-get-better': { label: "Embed for It's Gonna Get Better", href: 'https://bandzoogle.com/tracks/1367665/1486916908/5097381.html', js: 'https://bandzoogle.com/tracks/1367665/1486916908/5097381.js' }
+  };
 
   var songsEl = document.getElementById('songs');
   var boardEl = document.getElementById('board');
@@ -198,14 +236,15 @@
     var byId = {};
     data.songs.forEach(function(s){ byId[s.id] = s; });
     songsEl.innerHTML = data.songs.map(function(s, i){
-      var hasListen = !NO_LISTEN[s.id];
+      var hasListen = !NO_LISTEN[s.id] && !!TRACK_WIDGETS[s.id];
       return '<div class="song">' +
         '<h3><span class="num">' + (i + 1) + '.</span>' + s.title + '</h3>' +
-        (hasListen ? '<p class="listen-note">Tap LISTEN to hear a free sample in the player above before you buy.</p>' : '') +
+        (hasListen ? '<p class="listen-note">Tap LISTEN to hear a free sample right here before you buy.</p>' : '') +
         '<div class="btn-row">' +
-          (hasListen ? '<button type="button" class="btn btn-listen listen-btn">▶ LISTEN</button>' : '') +
+          (hasListen ? '<button type="button" class="btn btn-listen listen-btn" data-song="' + s.id + '" aria-expanded="false">▶ LISTEN</button>' : '') +
           '<a class="btn btn-buy" href="' + ALBUM_URL + '" target="_blank" rel="noopener">BUY — $0.99</a>' +
         '</div>' +
+        (hasListen ? '<div class="track-player" id="player-' + s.id + '" hidden></div>' : '') +
         '<p class="rate-label">Rate this song:</p>' +
         starRow(s) +
         '<p class="rating-line" id="line-' + s.id + '">' + ratingLine(s) + '</p>' +
@@ -220,9 +259,41 @@
 
     songsEl.querySelectorAll('.listen-btn').forEach(function(btn){
       btn.addEventListener('click', function(){
-        document.getElementById('listen-player').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        togglePlayer(btn.getAttribute('data-song'), btn);
       });
     });
+  }
+
+  // Open this song's own player right inside its card; tapping again closes
+  // it, and opening one song closes any other. The page never scrolls.
+  // The Bandzoogle widget script is injected only on first tap (lazy load):
+  // it finds the anchor in the card and swaps it for the player iframe.
+  function togglePlayer(songId, btn){
+    var box = document.getElementById('player-' + songId);
+    if (!box) return;
+    var wasOpen = !box.hidden;
+    songsEl.querySelectorAll('.track-player').forEach(function(p){ p.hidden = true; });
+    songsEl.querySelectorAll('.listen-btn').forEach(function(b){
+      b.setAttribute('aria-expanded', 'false');
+    });
+    if (wasOpen) return;
+    if (!box.getAttribute('data-loaded')){
+      var w = TRACK_WIDGETS[songId];
+      var a = document.createElement('a');
+      a.className = 'zoogle-track-widget';
+      a.setAttribute('data-width', '100%');
+      a.setAttribute('data-height', '200');
+      a.setAttribute('data-style', 'border: 1px solid #9E9E9E; max-width: 510px; display: block; margin: 0 auto;');
+      a.href = w.href;
+      a.textContent = w.label;
+      box.appendChild(a);
+      var sc = document.createElement('script');
+      sc.src = w.js;
+      box.appendChild(sc);
+      box.setAttribute('data-loaded', '1');
+    }
+    box.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
   }
 
   function rate(songId, stars){
