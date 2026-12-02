@@ -1,0 +1,17 @@
+{
+  "name": "ccn-music-ratings-app",
+  "version": "1.0.0",
+  "description": "It's a Beautiful Day — album page with saved song star ratings (CCN Inspirational Music Group)",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.12.0"
+  }
+}

@@ -1,0 +1,237 @@
+'use strict';
+/*
+ * CCN Music Ratings App — standalone version of the Muse artifact
+ * "It's a Beautiful Day — Album with Song Ratings".
+ *
+ * Storage:
+ *  - If DATABASE_URL is set  -> Postgres (Render). Table is created on boot.
+ *  - If DATABASE_URL is unset -> local JSON file at data/ratings.json,
+ *    so the app runs anywhere with zero setup. Data survives restarts.
+ *
+ * Ratings are keyed by (song_id, voter_token). The voter token is a random
+ * per-browser cookie, so re-rating from the same browser REPLACES the old
+ * vote instead of double-counting. No accounts, no comments, numbers only.
+ */
+
+const express = require('express');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 3000;
+const DATABASE_URL = process.env.DATABASE_URL || '';
+
+const SONGS = [
+  { id: 'joy-in-the-morning',    title: 'Joy In the Morning' },
+  { id: 'im-a-winner',           title: "I'm a Winner" },
+  { id: 'get-up',                title: 'Get Up' },
+  { id: 'where-were-you',        title: 'Where Were You' },
+  { id: 'take-the-limits-off',   title: 'Take the Limits Off' },
+  { id: 'its-a-beautiful-day',   title: "It's a Beautiful Day" },
+  { id: 'church-hurt',           title: 'Church Hurt' },
+  { id: 'the-weekend',           title: 'The Weekend' },
+  { id: 'hold-on',               title: 'Hold On' },
+  { id: 'its-gonna-get-better',  title: "It's Gonna Get Better" },
+  { id: 'lets-love-again',       title: "Let's Love Again" },
+  { id: 'step-the-night-away',   title: 'Step the Night Away' },
+];
+const SONG_IDS = new Set(SONGS.map((s) => s.id));
+
+/* ---------------- storage backends ---------------- */
+
+let pgPool = null;
+const usePg = Boolean(DATABASE_URL);
+
+if (usePg) {
+  const { Pool } = require('pg');
+  const needsSsl =
+    /render\.com|sslmode=require/i.test(DATABASE_URL) ||
+    process.env.NODE_ENV === 'production';
+  pgPool = new Pool({
+    connectionString: DATABASE_URL,
+    ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
+  });
+}
+
+async function pgInit() {
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS ratings (
+      song_id     TEXT NOT NULL,
+      voter_token TEXT NOT NULL,
+      stars       INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (song_id, voter_token)
+    );
+  `);
+}
+
+async function pgSetRating(songId, voterToken, stars) {
+  await pgPool.query(
+    `INSERT INTO ratings (song_id, voter_token, stars, updated_at)
+     VALUES ($1, $2, $3, now())
+     ON CONFLICT (song_id, voter_token)
+     DO UPDATE SET stars = EXCLUDED.stars, updated_at = now()`,
+    [songId, voterToken, stars]
+  );
+}
+
+async function pgGetAll(voterToken) {
+  const agg = await pgPool.query(
+    `SELECT song_id, COUNT(*)::int AS votes, AVG(stars)::float AS average
+       FROM ratings GROUP BY song_id`
+  );
+  const mine = voterToken
+    ? await pgPool.query('SELECT song_id, stars FROM ratings WHERE voter_token = $1', [voterToken])
+    : { rows: [] };
+  return { aggRows: agg.rows, myRows: mine.rows };
+}
+
+/* ---- JSON file fallback ---- */
+const DATA_FILE = path.join(__dirname, 'data', 'ratings.json');
+
+function jsonLoad() {
+  try {
+    return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  } catch {
+    return {}; // { songId: { voterToken: stars } }
+  }
+}
+
+function jsonSave(store) {
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  const tmp = DATA_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
+  fs.renameSync(tmp, DATA_FILE);
+}
+
+async function jsonSetRating(songId, voterToken, stars) {
+  const store = jsonLoad();
+  if (!store[songId]) store[songId] = {};
+  store[songId][voterToken] = stars;
+  jsonSave(store);
+}
+
+async function jsonGetAll(voterToken) {
+  const store = jsonLoad();
+  const aggRows = [];
+  const myRows = [];
+  for (const [songId, votes] of Object.entries(store)) {
+    const values = Object.values(votes);
+    if (!values.length) continue;
+    aggRows.push({
+      song_id: songId,
+      votes: values.length,
+      average: values.reduce((a, b) => a + b, 0) / values.length,
+    });
+    if (voterToken && votes[voterToken]) {
+      myRows.push({ song_id: songId, stars: votes[voterToken] });
+    }
+  }
+  return { aggRows, myRows };
+}
+
+const setRating = usePg ? pgSetRating : jsonSetRating;
+const getAll = usePg ? pgGetAll : jsonGetAll;
+
+/* ---------------- helpers ---------------- */
+
+function parseCookies(req) {
+  const out = {};
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function getOrSetVoter(req, res) {
+  const cookies = parseCookies(req);
+  let token = cookies.ccn_voter;
+  if (!token || !/^[a-f0-9-]{16,64}$/i.test(token)) {
+    token = crypto.randomUUID();
+    res.setHeader(
+      'Set-Cookie',
+      `ccn_voter=${token}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax`
+    );
+  }
+  return token;
+}
+
+function summarize(aggRows, myRows) {
+  const agg = {};
+  for (const r of aggRows) {
+    agg[r.song_id] = {
+      votes: Number(r.votes),
+      average: Math.round(Number(r.average) * 10) / 10,
+    };
+  }
+  const mine = {};
+  for (const r of myRows) mine[r.song_id] = Number(r.stars);
+
+  const songs = SONGS.map((s) => ({
+    id: s.id,
+    title: s.title,
+    votes: agg[s.id] ? agg[s.id].votes : 0,
+    average: agg[s.id] ? agg[s.id].average : 0,
+    myRating: mine[s.id] || 0,
+  }));
+  const hottest = [...songs]
+    .filter((s) => s.votes > 0)
+    .sort((a, b) => b.average - a.average || b.votes - a.votes);
+  return { songs, hottest };
+}
+
+/* ---------------- app ---------------- */
+
+const app = express();
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
+
+app.get('/api/ratings', async (req, res) => {
+  try {
+    const voter = getOrSetVoter(req, res);
+    const { aggRows, myRows } = await getAll(voter);
+    res.json(summarize(aggRows, myRows));
+  } catch (err) {
+    console.error('GET /api/ratings failed:', err);
+    res.status(500).json({ error: 'Could not load ratings.' });
+  }
+});
+
+app.post('/api/rate', async (req, res) => {
+  try {
+    const { songId, stars } = req.body || {};
+    if (!SONG_IDS.has(songId)) {
+      return res.status(400).json({ error: 'Unknown song.' });
+    }
+    const n = Number(stars);
+    if (!Number.isInteger(n) || n < 1 || n > 5) {
+      return res.status(400).json({ error: 'Stars must be a whole number from 1 to 5.' });
+    }
+    const voter = getOrSetVoter(req, res);
+    await setRating(songId, voter, n);
+    const { aggRows, myRows } = await getAll(voter);
+    res.json(summarize(aggRows, myRows));
+  } catch (err) {
+    console.error('POST /api/rate failed:', err);
+    res.status(500).json({ error: 'Could not save your rating.' });
+  }
+});
+
+app.get('/healthz', (req, res) => res.json({ ok: true, storage: usePg ? 'postgres' : 'json-file' }));
+
+async function start() {
+  if (usePg) {
+    await pgInit();
+    console.log('Storage: Postgres (DATABASE_URL set)');
+  } else {
+    console.log(`Storage: local JSON file (${DATA_FILE}) — set DATABASE_URL to use Postgres`);
+  }
+  app.listen(PORT, () => console.log(`CCN Music Ratings App listening on port ${PORT}`));
+}
+
+start().catch((err) => {
+  console.error('Failed to start:', err);
+  process.exit(1);
+});
