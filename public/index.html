@@ -26,19 +26,18 @@
   }
   .artist{font-size:24px; margin:2px 0 10px;}
   .release{color:var(--muted); font-size:19px; margin:4px 0 18px;}
-  .cover-wrap{position:relative; max-width:520px; margin:0 auto 18px;}
+  .cover-wrap{max-width:520px; margin:0 auto 10px;}
   .cover{
     display:block; width:100%; max-width:520px; margin:0 auto;
     border:3px solid var(--gold); border-radius:10px;
   }
-  .cover-badges{
-    position:absolute; left:8px; right:8px; bottom:10px;
-    display:flex; flex-wrap:wrap; justify-content:center; gap:5px;
-    background:rgba(0,0,0,.55); border-radius:8px; padding:6px 8px;
+  .badges-row{
+    display:flex; flex-wrap:nowrap; justify-content:center; gap:4px;
+    max-width:520px; margin:0 auto 18px; padding:0 2px;
   }
   .badge{
-    background:#fff; border-radius:20px; padding:3px 9px;
-    font-family:Arial,Helvetica,sans-serif; font-size:12px; font-weight:bold;
+    background:#fff; border-radius:20px; padding:3px 6px;
+    font-family:Arial,Helvetica,sans-serif; font-size:10px; font-weight:bold;
     line-height:1.3; white-space:nowrap;
   }
   .b-apple{color:#fa243c;}
@@ -61,7 +60,14 @@
     margin:30px 0 6px;
   }
   .board-note{text-align:center; color:var(--muted); font-size:18px; margin:0 0 14px;}
-  .track-player{margin:0 0 14px; text-align:center;}
+  .player-strip{display:none; margin:0 0 14px;}
+  .player-strip.show{display:block;}
+  .progress-track{
+    height:8px; background:#333; border:1px solid var(--gold);
+    border-radius:4px; overflow:hidden;
+  }
+  .progress-fill{height:100%; width:0%; background:var(--gold);}
+  .progress-time{color:var(--gold-bright); font-size:16px; margin:6px 0 0;}
   button.btn{font-family:inherit; border:none; cursor:pointer;}
   .share-btn{
     display:block; text-align:center; background:#e02020; color:#fff;
@@ -132,14 +138,14 @@
 
   <div class="cover-wrap">
     <img class="cover" src="https://img.mailinblue.com/7702872/images/content_library/original/6b0f4de24fdc37f1ca7cebe4.png" alt="It's a Beautiful Day — album cover">
-    <div class="cover-badges" aria-label="Also available on">
-      <span class="badge b-apple">Apple Music</span>
-      <span class="badge b-spotify">Spotify</span>
-      <span class="badge b-iheart">iHeart</span>
-      <span class="badge b-amazon">Amazon Music</span>
-      <span class="badge b-youtube">YouTube Music</span>
-      <span class="badge b-pandora">Pandora</span>
-    </div>
+  </div>
+  <div class="badges-row" aria-label="Also available on">
+    <span class="badge b-apple">Apple Music</span>
+    <span class="badge b-spotify">Spotify</span>
+    <span class="badge b-iheart">iHeart</span>
+    <span class="badge b-amazon">Amazon Music</span>
+    <span class="badge b-youtube">YouTube Music</span>
+    <span class="badge b-pandora">Pandora</span>
   </div>
 
   <a class="buy-album" href="https://ccninspirationalmusicgroup.bandzoogle.com/album/4206566/it-s-a-beautiful-day" target="_blank" rel="noopener">BUY THE ALBUM — $9.99</a>
@@ -176,24 +182,9 @@
     'The Weekend', 'Hold On', "It's Gonna Get Better",
     "Let's Love Again", 'Step the Night Away'
   ];
-  // These two songs are not on Bandzoogle, so no sample exists for them:
-  // they get no LISTEN button (stars and BUY stay).
+  // No audio file exists anywhere for these two songs, so they get
+  // no LISTEN button (stars and BUY stay).
   var NO_LISTEN = { 'lets-love-again': true, 'step-the-night-away': true };
-
-  // Official Bandzoogle single-track embeds, one per song. Each widget is
-  // loaded lazily the first time that song's LISTEN button is tapped.
-  var TRACK_WIDGETS = {
-    'joy-in-the-morning':   { label: 'Embed for Joy In the Morning',   href: 'https://bandzoogle.com/tracks/1367665/2150492292/5097371.html', js: 'https://bandzoogle.com/tracks/1367665/2150492292/5097371.js' },
-    'im-a-winner':          { label: "Embed for I'm a Winner",         href: 'https://bandzoogle.com/tracks/1367665/97897035/5097373.html',   js: 'https://bandzoogle.com/tracks/1367665/97897035/5097373.js' },
-    'get-up':               { label: 'Embed for Get Up',               href: 'https://bandzoogle.com/tracks/1367665/4293409052/5097374.html', js: 'https://bandzoogle.com/tracks/1367665/4293409052/5097374.js' },
-    'where-were-you':       { label: 'Embed for Where Were You',       href: 'https://bandzoogle.com/tracks/1367665/908014132/5098240.html',  js: 'https://bandzoogle.com/tracks/1367665/908014132/5098240.js' },
-    'take-the-limits-off':  { label: 'Embed for Take the Limits Off',  href: 'https://bandzoogle.com/tracks/1367665/1353493339/5097375.html', js: 'https://bandzoogle.com/tracks/1367665/1353493339/5097375.js' },
-    'its-a-beautiful-day':  { label: "Embed for It's a Beautiful Day", href: 'https://bandzoogle.com/tracks/1367665/2047876051/5097376.html', js: 'https://bandzoogle.com/tracks/1367665/2047876051/5097376.js' },
-    'church-hurt':          { label: 'Embed for Church Hurt',          href: 'https://bandzoogle.com/tracks/1367665/3579087252/5097377.html', js: 'https://bandzoogle.com/tracks/1367665/3579087252/5097377.js' },
-    'the-weekend':          { label: 'Embed for The Weekend',          href: 'https://bandzoogle.com/tracks/1367665/4200491387/5097379.html', js: 'https://bandzoogle.com/tracks/1367665/4200491387/5097379.js' },
-    'hold-on':              { label: 'Embed for Hold On',              href: 'https://bandzoogle.com/tracks/1367665/4158922603/5097380.html', js: 'https://bandzoogle.com/tracks/1367665/4158922603/5097380.js' },
-    'its-gonna-get-better': { label: "Embed for It's Gonna Get Better", href: 'https://bandzoogle.com/tracks/1367665/1486916908/5097381.html', js: 'https://bandzoogle.com/tracks/1367665/1486916908/5097381.js' }
-  };
 
   var songsEl = document.getElementById('songs');
   var boardEl = document.getElementById('board');
@@ -236,15 +227,20 @@
     var byId = {};
     data.songs.forEach(function(s){ byId[s.id] = s; });
     songsEl.innerHTML = data.songs.map(function(s, i){
-      var hasListen = !NO_LISTEN[s.id] && !!TRACK_WIDGETS[s.id];
+      var hasListen = !NO_LISTEN[s.id];
       return '<div class="song">' +
         '<h3><span class="num">' + (i + 1) + '.</span>' + s.title + '</h3>' +
         (hasListen ? '<p class="listen-note">Tap LISTEN to hear a free sample right here before you buy.</p>' : '') +
         '<div class="btn-row">' +
-          (hasListen ? '<button type="button" class="btn btn-listen listen-btn" data-song="' + s.id + '" aria-expanded="false">▶ LISTEN</button>' : '') +
+          (hasListen ? '<button type="button" class="btn btn-listen listen-btn" data-song="' + s.id + '">▶ LISTEN</button>' : '') +
           '<a class="btn btn-buy" href="' + ALBUM_URL + '" target="_blank" rel="noopener">BUY — $0.99</a>' +
         '</div>' +
-        (hasListen ? '<div class="track-player" id="player-' + s.id + '" hidden></div>' : '') +
+        (hasListen ?
+          '<div class="player-strip" id="strip-' + s.id + '">' +
+            '<div class="progress-track"><div class="progress-fill" id="fill-' + s.id + '"></div></div>' +
+            '<p class="progress-time" id="time-' + s.id + '">0:00 / 1:10</p>' +
+            '<audio preload="none" id="audio-' + s.id + '" src="/audio/' + s.id + '.mp3"></audio>' +
+          '</div>' : '') +
         '<p class="rate-label">Rate this song:</p>' +
         starRow(s) +
         '<p class="rating-line" id="line-' + s.id + '">' + ratingLine(s) + '</p>' +
@@ -258,42 +254,59 @@
     });
 
     songsEl.querySelectorAll('.listen-btn').forEach(function(btn){
-      btn.addEventListener('click', function(){
-        togglePlayer(btn.getAttribute('data-song'), btn);
-      });
+      wirePlayer(btn);
     });
   }
 
-  // Open this song's own player right inside its card; tapping again closes
-  // it, and opening one song closes any other. The page never scrolls.
-  // The Bandzoogle widget script is injected only on first tap (lazy load):
-  // it finds the anchor in the card and swaps it for the player iframe.
-  function togglePlayer(songId, btn){
-    var box = document.getElementById('player-' + songId);
-    if (!box) return;
-    var wasOpen = !box.hidden;
-    songsEl.querySelectorAll('.track-player').forEach(function(p){ p.hidden = true; });
-    songsEl.querySelectorAll('.listen-btn').forEach(function(b){
-      b.setAttribute('aria-expanded', 'false');
+  function fmtTime(t){
+    if (!isFinite(t) || t < 0) t = 0;
+    t = Math.floor(t);
+    return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2);
+  }
+
+  // Our own one-tap player: ONE tap on LISTEN starts this song's 1:10
+  // sample right inside its card. Tapping again pauses. Starting one
+  // song pauses any other. Nothing scrolls or leaves the page.
+  function wirePlayer(btn){
+    var id = btn.getAttribute('data-song');
+    var audio = document.getElementById('audio-' + id);
+    var strip = document.getElementById('strip-' + id);
+    var fill = document.getElementById('fill-' + id);
+    var time = document.getElementById('time-' + id);
+    if (!audio) return;
+
+    btn.addEventListener('click', function(){
+      if (audio.paused){
+        songsEl.querySelectorAll('audio').forEach(function(a){
+          if (a !== audio && !a.paused) a.pause();
+        });
+        strip.classList.add('show');
+        var p = audio.play();
+        if (p && p.catch) p.catch(function(){
+          showErr('Sorry — the sample could not be played. Please try again.');
+        });
+      } else {
+        audio.pause();
+      }
     });
-    if (wasOpen) return;
-    if (!box.getAttribute('data-loaded')){
-      var w = TRACK_WIDGETS[songId];
-      var a = document.createElement('a');
-      a.className = 'zoogle-track-widget';
-      a.setAttribute('data-width', '100%');
-      a.setAttribute('data-height', '200');
-      a.setAttribute('data-style', 'border: 1px solid #9E9E9E; max-width: 510px; display: block; margin: 0 auto;');
-      a.href = w.href;
-      a.textContent = w.label;
-      box.appendChild(a);
-      var sc = document.createElement('script');
-      sc.src = w.js;
-      box.appendChild(sc);
-      box.setAttribute('data-loaded', '1');
-    }
-    box.hidden = false;
-    btn.setAttribute('aria-expanded', 'true');
+    audio.addEventListener('play', function(){ btn.textContent = '⏸ PAUSE'; });
+    audio.addEventListener('pause', function(){
+      if (!audio.ended) btn.textContent = '▶ LISTEN';
+    });
+    audio.addEventListener('loadedmetadata', function(){
+      time.textContent = fmtTime(audio.currentTime) + ' / ' + fmtTime(audio.duration);
+    });
+    audio.addEventListener('timeupdate', function(){
+      var d = audio.duration || 70;
+      fill.style.width = (d ? (audio.currentTime / d) * 100 : 0) + '%';
+      time.textContent = fmtTime(audio.currentTime) + ' / ' + fmtTime(d);
+    });
+    audio.addEventListener('ended', function(){
+      btn.textContent = '▶ LISTEN';
+      fill.style.width = '0%';
+      time.textContent = '0:00 / ' + fmtTime(audio.duration || 70);
+      strip.classList.remove('show');
+    });
   }
 
   function rate(songId, stars){
