@@ -7,9 +7,11 @@
  *
  * Antonio's design (Dec 4, 2026): at the vendor booth, after a customer
  * pays in person, they scan a QR code, enter their email on the page,
- * and the album comes to their phone. This email carries one big
- * download button per song. The download URLs live under a
- * hard-to-guess token path so the links are not discoverable from the
+ * and the album comes to their phone. Antonio was clear: "I just want
+ * all of the songs to come to them. The whole album." So this email
+ * carries ONE big download button for the whole album at once (a ZIP
+ * of all 10 songs) — never song-by-song links. The download URL lives
+ * under a hard-to-guess token path so it is not discoverable from the
  * public site.
  *
  * Big print, plain words, warm CCN tone — same rules as the Blueprint
@@ -36,18 +38,20 @@ function albumDownloadUrl(songId) {
   return `${SITE_BASE}/album-dl/${ALBUM_TOKEN}/${songId}.mp3`;
 }
 
+function albumZipUrl() {
+  return `${SITE_BASE}/album-dl/${ALBUM_TOKEN}/its-a-beautiful-day-album.zip`;
+}
+
 const SUBJECT = "Your Album — It's a Beautiful Day by Tony K";
 
 function buildAlbumEmail() {
-  const buttons = ALBUM_SONGS.map(
-    (s) => `
-    <div style="text-align:center;margin:14px 0;">
-      <a href="${albumDownloadUrl(s.id)}"
-         style="display:inline-block;background:#1a1a1a;color:#f3c969;font-size:22px;font-weight:bold;text-decoration:none;padding:16px 28px;border-radius:10px;border:2px solid #d4af37;min-width:280px;">
-        &#11015; ${s.title}
+  const button = `
+    <div style="text-align:center;margin:22px 0;">
+      <a href="${albumZipUrl()}"
+         style="display:inline-block;background:#d4af37;color:#111111;font-size:26px;font-weight:bold;text-decoration:none;padding:22px 34px;border-radius:12px;border:2px solid #f3c969;min-width:300px;">
+        &#11015; DOWNLOAD THE WHOLE ALBUM
       </a>
-    </div>`
-  ).join('');
+    </div>`;
 
   const htmlContent = `<!DOCTYPE html>
 <html>
@@ -66,11 +70,12 @@ function buildAlbumEmail() {
       Thanks for purchasing It's a Beautiful Day, written and produced by Tony K.
     </p>
     <p style="font-size:20px;line-height:1.5;margin:0 0 16px;">
-      Thank you for your purchase! Tap a song below to save it to your
-      phone. Take your time — these links stay in this email, so you can
-      come back and download any song again whenever you like.
+      Thank you for your purchase! Tap the big button below to save the
+      whole album — all 10 songs together — to your phone. Take your
+      time — this button stays in this email, so you can come back and
+      download the album again whenever you like.
     </p>
-    ${buttons}
+    ${button}
     <p style="font-size:18px;line-height:1.5;margin:24px 0 4px;color:#cfc7ae;text-align:center;">
       Every download supports the Christian Comedy Network to continue to
       bring clean comedy to the community. God bless you!
@@ -87,9 +92,9 @@ function buildAlbumEmail() {
     '',
     "Thanks for purchasing It's a Beautiful Day, written and produced by Tony K.",
     '',
-    'Thank you for your purchase! Open a link below to save that song to your phone. These links stay in this email, so you can come back any time.',
+    'Thank you for your purchase! Open the link below to save the whole album — all 10 songs together — to your phone. This link stays in this email, so you can come back any time.',
     '',
-    ...ALBUM_SONGS.map((s) => `${s.title}: ${albumDownloadUrl(s.id)}`),
+    `DOWNLOAD THE WHOLE ALBUM: ${albumZipUrl()}`,
     '',
     'Every download supports the Christian Comedy Network. God bless you!',
     '— Tony K, CCN Inspirational Music Group',
@@ -98,4 +103,4 @@ function buildAlbumEmail() {
   return { subject: SUBJECT, htmlContent, textContent };
 }
 
-module.exports = { buildAlbumEmail, albumDownloadUrl, ALBUM_SONGS, ALBUM_TOKEN, SITE_BASE, SUBJECT };
+module.exports = { buildAlbumEmail, albumDownloadUrl, albumZipUrl, ALBUM_SONGS, ALBUM_TOKEN, SITE_BASE, SUBJECT };

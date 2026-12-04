@@ -21,8 +21,9 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const archiver = require('archiver');
 const { buildBlueprintEmail } = require('./blueprint_email');
-const { buildAlbumEmail, albumDownloadUrl, ALBUM_SONGS } = require('./album_email');
+const { buildAlbumEmail, albumDownloadUrl, albumZipUrl, ALBUM_SONGS, ALBUM_TOKEN } = require('./album_email');
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -381,11 +382,14 @@ app.use(express.static(path.join(__dirname, 'public')));
  *
  * Antonio's design (Dec 4, 2026): after a customer pays in person at the
  * booth, they scan a QR code to /booth, enter their email, and the album
- * comes to their phone. POST /api/booth-album validates the email, sends
- * the album email through Brevo (same sender and BREVO_API_KEY as the
- * Blueprint return email), best-effort adds the contact to the CCN Music
- * list (#10), and returns the download links so the page itself can show
- * big download buttons right away.
+ * comes to their phone. Antonio was clear: "I just want all of the songs
+ * to come to them. The whole album." So delivery is ONE button — a ZIP
+ * of all 10 songs — on the page and in the email, never song by song.
+ * POST /api/booth-album validates the email, sends the album email
+ * through Brevo (same sender and BREVO_API_KEY as the Blueprint return
+ * email), best-effort adds the contact to the CCN Music list (#10), and
+ * returns the whole-album ZIP URL so the page can show its one big
+ * download button right away.
  */
 const CCN_MUSIC_LIST_ID = 10;
 
@@ -449,12 +453,45 @@ app.post('/api/booth-album', async (req, res) => {
     return res.json({
       ok: true,
       emailed: email,
+      albumZipUrl: albumZipUrl(),
       songs: ALBUM_SONGS.map((s) => ({ id: s.id, title: s.title, url: albumDownloadUrl(s.id) })),
     });
   } catch (err) {
     console.error('[booth] Album email failed:', err);
     return res.status(502).json({ error: 'Could not send your album email. Please try again.' });
   }
+});
+
+/* ---- Whole-album ZIP download (the booth's ONE download button) ----
+ *
+ * Streams a ZIP of all 10 full-length MP3s from the token folder as a
+ * single attachment download. MP3s are already compressed, so entries
+ * are stored (no compression) — fast to build and fast to send. The
+ * token path keeps the URL unguessable from the public site, same as
+ * the individual song files.
+ */
+const ALBUM_DL_DIR = path.join(__dirname, 'public', 'album-dl', ALBUM_TOKEN);
+
+app.get(`/album-dl/${ALBUM_TOKEN}/its-a-beautiful-day-album.zip`, (req, res) => {
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader(
+    'Content-Disposition',
+    'attachment; filename="Its a Beautiful Day - Tony K.zip"'
+  );
+  const archive = archiver('zip', { store: true });
+  archive.on('error', (err) => {
+    console.error('[album-zip] Failed:', err);
+    if (!res.headersSent) res.status(500).end();
+    else res.destroy(err);
+  });
+  archive.pipe(res);
+  ALBUM_SONGS.forEach((s, i) => {
+    const num = String(i + 1).padStart(2, '0');
+    archive.file(path.join(ALBUM_DL_DIR, `${s.id}.mp3`), {
+      name: `${num} - ${s.title}.mp3`,
+    });
+  });
+  archive.finalize();
 });
 
 app.get('/api/ratings', async (req, res) => {
