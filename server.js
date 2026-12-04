@@ -22,6 +22,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { buildBlueprintEmail } = require('./blueprint_email');
+const { buildAlbumEmail, albumDownloadUrl, ALBUM_SONGS } = require('./album_email');
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -375,6 +376,86 @@ app.post(
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+
+/* ---- Booth album delivery (QR code at the vendor booth) ----
+ *
+ * Antonio's design (Dec 4, 2026): after a customer pays in person at the
+ * booth, they scan a QR code to /booth, enter their email, and the album
+ * comes to their phone. POST /api/booth-album validates the email, sends
+ * the album email through Brevo (same sender and BREVO_API_KEY as the
+ * Blueprint return email), best-effort adds the contact to the CCN Music
+ * list (#10), and returns the download links so the page itself can show
+ * big download buttons right away.
+ */
+const CCN_MUSIC_LIST_ID = 10;
+
+async function brevoPost(pathname, body) {
+  if (!BREVO_API_KEY) {
+    throw new Error('BREVO_API_KEY is not set on this service.');
+  }
+  const resp = await fetch(`https://api.brevo.com/v3${pathname}`, {
+    method: 'POST',
+    headers: {
+      'api-key': BREVO_API_KEY,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(`Brevo ${pathname} failed (${resp.status}): ${JSON.stringify(data)}`);
+  }
+  return data;
+}
+
+async function sendBoothAlbumEmail(toEmail) {
+  const { subject, htmlContent, textContent } = buildAlbumEmail();
+  return brevoPost('/smtp/email', {
+    sender: { name: 'CCN Entertainments', email: 'ccnentertainments@gmail.com' },
+    to: [{ email: toEmail }],
+    subject,
+    htmlContent,
+    textContent,
+  });
+}
+
+async function addToCcnMusicList(email) {
+  // Best effort only — a list failure must never block album delivery.
+  try {
+    await brevoPost('/contacts', {
+      email,
+      listIds: [CCN_MUSIC_LIST_ID],
+      updateEnabled: false,
+    });
+  } catch (err) {
+    console.warn(`[booth] CCN Music list add skipped for ${email}: ${err.message}`);
+  }
+}
+
+app.get('/booth', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'booth.html'));
+});
+
+app.post('/api/booth-album', async (req, res) => {
+  try {
+    const email = String((req.body && req.body.email) || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    const result = await sendBoothAlbumEmail(email);
+    console.log(`[booth] Album email sent to ${email}: ${JSON.stringify(result)}`);
+    await addToCcnMusicList(email);
+    return res.json({
+      ok: true,
+      emailed: email,
+      songs: ALBUM_SONGS.map((s) => ({ id: s.id, title: s.title, url: albumDownloadUrl(s.id) })),
+    });
+  } catch (err) {
+    console.error('[booth] Album email failed:', err);
+    return res.status(502).json({ error: 'Could not send your album email. Please try again.' });
+  }
+});
 
 app.get('/api/ratings', async (req, res) => {
   try {
