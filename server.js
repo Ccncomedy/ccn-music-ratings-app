@@ -21,6 +21,7 @@ const express = require('express');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { buildBlueprintEmail } = require('./blueprint_email');
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || '';
@@ -246,6 +247,132 @@ function summarize(aggRows, myRows, playMap) {
 /* ---------------- app ---------------- */
 
 const app = express();
+
+/* ---- Blueprint post-payment return email (Stripe webhook) ----
+ *
+ * Stripe sends checkout.session.completed here after a buyer pays on the
+ * Blueprint Payment Link. If (and only if) the session is the $39.00
+ * Blueprint purchase, the buyer gets the return email through Brevo with
+ * one big button back to the buyer page.
+ *
+ * Required env vars on Render:
+ *   BREVO_API_KEY        Brevo API key (full access key already on the
+ *                        CCN account) — used only to send this one email.
+ *   STRIPE_WEBHOOK_SECRET  Signing secret (whsec_...) shown when the
+ *                        webhook endpoint is created in Stripe. If unset,
+ *                        signatures are not checked (test mode only —
+ *                        set it before going live).
+ * Optional:
+ *   BREVO_DRY_RUN=1      Verify and log, but do not actually send.
+ */
+const BLUEPRINT_PAYMENT_LINK = 'plink_1UiUa2H2GHyWfvolYXgsbBHQ';
+const BLUEPRINT_AMOUNT_TOTAL = 3900; // $39.00 in cents
+const BREVO_API_KEY = process.env.BREVO_API_KEY || '';
+const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
+const blueprintEmailedSessions = new Set(); // in-process duplicate guard
+
+function stripeSignatureValid(rawBody, sigHeader, secret) {
+  if (!secret) return true; // test mode only; see note above
+  if (!sigHeader) return false;
+  let timestamp = null;
+  const v1s = [];
+  for (const part of String(sigHeader).split(',')) {
+    const [k, v] = part.split('=');
+    if (k === 't') timestamp = v;
+    if (k === 'v1') v1s.push(v);
+  }
+  if (!timestamp || !v1s.length) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody.toString('utf8')}`)
+    .digest('hex');
+  const expBuf = Buffer.from(expected);
+  return v1s.some((v1) => {
+    const b = Buffer.from(v1);
+    return b.length === expBuf.length && crypto.timingSafeEqual(b, expBuf);
+  });
+}
+
+async function sendBlueprintReturnEmail(toEmail) {
+  if (process.env.BREVO_DRY_RUN === '1') {
+    console.log(`[blueprint-webhook] DRY RUN — would email ${toEmail}`);
+    return { dryRun: true };
+  }
+  if (!BREVO_API_KEY) {
+    throw new Error('BREVO_API_KEY is not set on this service.');
+  }
+  const { subject, htmlContent } = buildBlueprintEmail();
+  const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': BREVO_API_KEY,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: 'CCN Entertainments', email: 'ccnentertainments@gmail.com' },
+      to: [{ email: toEmail }],
+      subject,
+      htmlContent,
+    }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(`Brevo send failed (${resp.status}): ${JSON.stringify(data)}`);
+  }
+  return data; // { messageId }
+}
+
+// This route MUST be registered before express.json() — Stripe's
+// signature is computed over the exact raw request body.
+app.post(
+  '/webhooks/stripe-blueprint',
+  express.raw({ type: 'application/json' }),
+  async (req, res) => {
+    try {
+      const rawBody = req.body;
+      if (!stripeSignatureValid(rawBody, req.headers['stripe-signature'], STRIPE_WEBHOOK_SECRET)) {
+        console.warn('[blueprint-webhook] Bad Stripe signature — rejected.');
+        return res.status(400).json({ error: 'Invalid signature.' });
+      }
+      const event = JSON.parse(rawBody.toString('utf8'));
+      if (event.type !== 'checkout.session.completed') {
+        return res.json({ received: true, ignored: event.type });
+      }
+      const session = event.data && event.data.object ? event.data.object : {};
+      const isBlueprint =
+        session.payment_link === BLUEPRINT_PAYMENT_LINK &&
+        Number(session.amount_total) === BLUEPRINT_AMOUNT_TOTAL &&
+        session.currency === 'usd' &&
+        session.payment_status === 'paid';
+      if (!isBlueprint) {
+        console.log('[blueprint-webhook] Checkout completed, but not the Blueprint link — ignored.');
+        return res.json({ received: true, ignored: 'not-blueprint' });
+      }
+      const buyerEmail =
+        (session.customer_details && session.customer_details.email) ||
+        session.customer_email ||
+        '';
+      if (!buyerEmail) {
+        console.warn('[blueprint-webhook] Blueprint session has no buyer email.');
+        return res.json({ received: true, ignored: 'no-email' });
+      }
+      if (blueprintEmailedSessions.has(session.id)) {
+        return res.json({ received: true, duplicate: session.id });
+      }
+      const result = await sendBlueprintReturnEmail(buyerEmail);
+      blueprintEmailedSessions.add(session.id);
+      console.log(
+        `[blueprint-webhook] Return email sent to ${buyerEmail} for session ${session.id}: ${JSON.stringify(result)}`
+      );
+      return res.json({ received: true, emailed: buyerEmail });
+    } catch (err) {
+      console.error('[blueprint-webhook] Failed:', err);
+      return res.status(500).json({ error: 'Webhook handling failed.' });
+    }
+  }
+);
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
