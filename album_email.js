@@ -48,7 +48,7 @@ function buildAlbumEmail() {
   const button = `
     <div style="text-align:center;margin:22px 0;">
       <a href="${albumZipUrl()}"
-         style="display:inline-block;background:#d4af37;color:#111111;font-size:26px;font-weight:bold;text-decoration:none;padding:22px 34px;border-radius:12px;border:2px solid #f3c969;min-width:300px;">
+         style="display:block;width:100%;box-sizing:border-box;background:#d4af37;color:#111111;font-size:26px;line-height:1.3;font-weight:bold;text-decoration:none;padding:24px 16px;border-radius:12px;border:2px solid #f3c969;">
         &#11015; DOWNLOAD THE WHOLE ALBUM
       </a>
     </div>`;
