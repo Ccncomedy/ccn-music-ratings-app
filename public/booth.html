@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Get Your Album — It's a Beautiful Day by Tony K</title>
+<style>
+  :root{
+    --gold:#d4af37; --gold-bright:#f3c969; --black:#0d0d0d; --panel:#1a1a1a;
+    --text:#f7f3e8; --muted:#cfc7ae; --red:#c8102e;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--black); color:var(--text);
+    font-family:Georgia,'Times New Roman',serif;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:720px; margin:0 auto; padding:28px 18px 56px; text-align:center;}
+  .label{
+    color:var(--gold); letter-spacing:3px; font-size:16px; font-weight:bold;
+    text-transform:uppercase; margin:0 0 8px;
+  }
+  h1{color:var(--gold-bright); font-size:46px; line-height:1.15; margin:6px 0 8px;}
+  .album{font-size:26px; line-height:1.4; margin:0 0 6px;}
+  .byline{font-size:21px; color:var(--muted); margin:0 0 28px;}
+  .step{
+    font-size:23px; line-height:1.55; max-width:560px; margin:0 auto 22px;
+  }
+  label.field{
+    display:block; font-size:22px; font-weight:bold; margin:0 auto 10px;
+    max-width:520px; text-align:left;
+  }
+  input[type=email]{
+    display:block; width:100%; max-width:520px; margin:0 auto 18px;
+    font-size:24px; padding:18px 14px; border-radius:10px;
+    border:2px solid var(--gold); background:#ffffff; color:#111111;
+  }
+  button.send{
+    display:block; width:100%; max-width:520px; margin:0 auto;
+    background:var(--gold); color:#111111; border:none; cursor:pointer;
+    font-size:27px; font-weight:bold; padding:20px 14px; border-radius:10px;
+    font-family:inherit;
+  }
+  button.send:active{background:var(--gold-bright);}
+  button.send:disabled{opacity:.6;}
+  .msg{font-size:22px; line-height:1.5; max-width:560px; margin:22px auto 0; min-height:34px;}
+  .msg.error{color:#ff9aa5;}
+  .dl{
+    display:block; text-align:center; background:var(--gold); color:#111111;
+    border:2px solid var(--gold-bright); border-radius:12px;
+    font-size:27px; font-weight:bold; text-decoration:none;
+    padding:24px 14px; margin:0 auto 12px; max-width:520px;
+  }
+  .dl:active{background:var(--gold-bright);}
+  .ready-head{font-size:30px; color:var(--gold-bright); line-height:1.3; margin:10px 0 8px;}
+  .ready-sub{font-size:22px; line-height:1.5; max-width:560px; margin:0 auto 24px;}
+  .support{
+    text-align:center; color:var(--muted); font-size:19px; line-height:1.5;
+    max-width:560px; margin:28px auto 0;
+  }
+  #ready{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="label">CCN Inspirational Music Group</p>
+  <h1>GET YOUR ALBUM</h1>
+  <p class="album"><strong>It's a Beautiful Day — Tony K</strong></p>
+  <p class="byline">Thank you for your purchase!</p>
+
+  <div id="form-area">
+    <p class="step">Put in your email address and tap the big button.
+      Your album will come to that email — and it will open right here on
+      your phone too.</p>
+    <form id="booth-form" novalidate>
+      <label class="field" for="email">Your email address:</label>
+      <input type="email" id="email" name="email" autocomplete="email"
+             inputmode="email" placeholder="you@example.com" required>
+      <button type="submit" class="send" id="send-btn">SEND ME MY ALBUM</button>
+    </form>
+    <p class="msg" id="msg" role="status"></p>
+  </div>
+
+  <div id="ready">
+    <p class="ready-head">Your album is ready!</p>
+    <p class="ready-sub">Thanks for purchasing It's a Beautiful Day, written and produced by Tony K.</p>
+    <p class="ready-sub">Tap the big button to save the whole album — all
+      10 songs together — to your phone. We also sent the whole album to
+      your email, so you can get it again any time.</p>
+    <a class="dl" id="album-zip-btn" download
+       href="/album-dl/5ebffde613fe8619da3d9c26/its-a-beautiful-day-album.zip">&#11015; DOWNLOAD THE WHOLE ALBUM</a>
+  </div>
+
+  <p class="support">Every download supports the Christian Comedy Network to
+    continue to bring clean comedy to the community. God bless you!</p>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('booth-form');
+  var emailInput = document.getElementById('email');
+  var btn = document.getElementById('send-btn');
+  var msg = document.getElementById('msg');
+  var formArea = document.getElementById('form-area');
+  var ready = document.getElementById('ready');
+  var zipBtn = document.getElementById('album-zip-btn');
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var email = (emailInput.value || '').trim();
+    if (!email || email.indexOf('@') < 1 || email.indexOf('.') < 0) {
+      msg.textContent = 'Please check that email address and try again.';
+      msg.className = 'msg error';
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'SENDING…';
+    msg.textContent = '';
+    msg.className = 'msg';
+
+    fetch('/api/booth-album', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email })
+    })
+      .then(function (r) {
+        return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+      })
+      .then(function (res) {
+        if (!res.ok) throw new Error(res.data && res.data.error ? res.data.error : 'send failed');
+        if (res.data.albumZipUrl) {
+          // Server returns the full URL; keep just its path so the button
+          // works on whatever host served this page.
+          zipBtn.href = new URL(res.data.albumZipUrl).pathname;
+        }
+        formArea.style.display = 'none';
+        ready.style.display = 'block';
+        window.scrollTo(0, 0);
+      })
+      .catch(function () {
+        btn.disabled = false;
+        btn.textContent = 'SEND ME MY ALBUM';
+        msg.textContent = 'Something went wrong sending your album. Please try again, or ask us at the booth and we will help you.';
+        msg.className = 'msg error';
+      });
+  });
+})();
+</script>
+</body>
+</html>
