@@ -45,6 +45,14 @@ function albumZipUrl() {
 const SUBJECT = "Your Album — It's a Beautiful Day by Tony K";
 
 function buildAlbumEmail() {
+  const songButtons = ALBUM_SONGS.map((s, i) => `
+    <div style="text-align:center;margin:10px 0;">
+      <a href="${albumDownloadUrl(s.id)}"
+         style="display:block;width:100%;box-sizing:border-box;background:#1a1a1a;color:#f3c969;font-size:21px;line-height:1.3;font-weight:bold;text-decoration:none;padding:18px 14px;border-radius:12px;border:2px solid #d4af37;">
+        &#11015; SAVE SONG ${i + 1} — ${s.title.toUpperCase()}
+      </a>
+    </div>`).join('');
+
   const button = `
     <div style="text-align:center;margin:22px 0;">
       <a href="${albumZipUrl()}"
@@ -76,6 +84,14 @@ function buildAlbumEmail() {
       download the album again whenever you like.
     </p>
     ${button}
+    <p style="font-size:22px;line-height:1.4;margin:28px 0 6px;text-align:center;color:#f3c969;">
+      <strong>Easier way — save one song at a time</strong>
+    </p>
+    <p style="font-size:19px;line-height:1.5;margin:0 0 14px;text-align:center;">
+      If the whole-album file is hard to open, tap a song below instead.
+      Each song saves by itself — nothing to unzip.
+    </p>
+    ${songButtons}
     <p style="font-size:18px;line-height:1.5;margin:24px 0 4px;color:#cfc7ae;text-align:center;">
       Every download supports the Christian Comedy Network to continue to
       bring clean comedy to the community. God bless you!
@@ -95,6 +111,9 @@ function buildAlbumEmail() {
     'Thank you for your purchase! Open the link below to save the whole album — all 10 songs together — to your phone. This link stays in this email, so you can come back any time.',
     '',
     `DOWNLOAD THE WHOLE ALBUM: ${albumZipUrl()}`,
+    '',
+    'Easier way — save one song at a time (nothing to unzip):',
+    ...ALBUM_SONGS.map((s, i) => `Song ${i + 1} — ${s.title}: ${albumDownloadUrl(s.id)}`),
     '',
     'Every download supports the Christian Comedy Network. God bless you!',
     '— Tony K, CCN Inspirational Music Group',
