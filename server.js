@@ -449,13 +449,18 @@ app.post('/api/booth-album', async (req, res) => {
     }
     const result = await sendBoothAlbumEmail(email);
     console.log(`[booth] Album email sent to ${email}: ${JSON.stringify(result)}`);
-    await addToCcnMusicList(email);
-    return res.json({
+    const response = res.json({
       ok: true,
       emailed: email,
       albumZipUrl: albumZipUrl(),
       songs: ALBUM_SONGS.map((s) => ({ id: s.id, title: s.title, url: albumDownloadUrl(s.id) })),
     });
+    // Best effort, AFTER the response is on its way — the mailing-list
+    // add used to be awaited here and roughly doubled the customer's
+    // wait on the booth page (Antonio reported Dec 5 that the page
+    // "seems like it's having an issue" — it was just slow).
+    addToCcnMusicList(email);
+    return response;
   } catch (err) {
     console.error('[booth] Album email failed:', err);
     return res.status(502).json({ error: 'Could not send your album email. Please try again.' });
